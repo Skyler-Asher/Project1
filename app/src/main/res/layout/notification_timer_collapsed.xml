@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingTop="2dp"
+    android:paddingBottom="2dp">
+
+    <!-- Left: Countdown + phase & cycle meta -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/notif_collapsed_phase_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/notif_pill_work"
+                android:letterSpacing="0.06"
+                android:paddingLeft="7dp"
+                android:paddingTop="2dp"
+                android:paddingRight="7dp"
+                android:paddingBottom="2dp"
+                android:text="WORK"
+                android:textColor="@color/notif_work_pill_text"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/notif_collapsed_meta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Cycle 1 / 1"
+                android:textColor="@color/notif_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <Chronometer
+            android:id="@+id/notif_collapsed_chronometer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:fontFamily="monospace"
+            android:textColor="@color/notif_text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/notif_collapsed_time_static"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:fontFamily="monospace"
+            android:text="15:00"
+            android:textColor="@color/notif_text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Right: Compact icon buttons -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/notif_collapsed_btn_toggle"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/notif_btn_work"
+            android:contentDescription="Pause or resume timer"
+            android:padding="9dp"
+            android:src="@drawable/ic_notif_pause"
+            android:tint="@color/notif_work_on_accent" />
+
+        <ImageView
+            android:id="@+id/notif_collapsed_btn_stop"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/notif_btn_neutral"
+            android:contentDescription="Stop timer"
+            android:padding="10dp"
+            android:src="@drawable/ic_notif_stop"
+            android:tint="@color/notif_btn_neutral_text" />
+    </LinearLayout>
+</LinearLayout>

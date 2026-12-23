@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#FFF4F5F8</color>
+    <color name="widget_border">#FFDADEE8</color>
+    <color name="widget_text_primary">#FF1B1E26</color>
+    <color name="widget_text_secondary">#FF5A6273</color>
+    <color name="widget_accent">#FF6752B8</color>
+    <color name="widget_on_accent">#FFFFFFFF</color>
+    <color name="widget_btn_secondary_bg">#FFE5E8F0</color>
+    <color name="widget_btn_secondary_text">#FF1B1E26</color>
+
+    <!-- Notification theme (Light shade) -->
+    <color name="notif_text_primary">#FF1B1E26</color>
+    <color name="notif_text_secondary">#FF5A6273</color>
+    <color name="notif_work_accent">#FF6752B8</color>
+    <color name="notif_work_on_accent">#FFFFFFFF</color>
+    <color name="notif_work_pill_bg">#FFE9E3FA</color>
+    <color name="notif_work_pill_text">#FF3D2C80</color>
+    <color name="notif_rest_accent">#FF49657D</color>
+    <color name="notif_rest_on_accent">#FFFFFFFF</color>
+    <color name="notif_rest_pill_bg">#FFDCE8F2</color>
+    <color name="notif_rest_pill_text">#FF1F384D</color>
+    <color name="notif_paused_pill_bg">#FFE5E8F0</color>
+    <color name="notif_paused_pill_text">#FF4E5668</color>
+    <color name="notif_btn_neutral_bg">#FFEAECEF</color>
+    <color name="notif_btn_neutral_text">#FF1B1E26</color>
+    <color name="notif_btn_stop_bg">#FFF9E2E2</color>
+    <color name="notif_btn_stop_text">#FF9E3A3A</color>
+    <color name="notif_progress_track">#FFE1E4EC</color>
+</resources>

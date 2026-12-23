@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="2dp"
+    android:paddingBottom="4dp">
+
+    <!-- Top Row: Phase pill + title + cycle counter -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/notif_exp_phase_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/notif_pill_work"
+            android:letterSpacing="0.06"
+            android:paddingLeft="9dp"
+            android:paddingTop="3dp"
+            android:paddingRight="9dp"
+            android:paddingBottom="3dp"
+            android:text="WORK CYCLE"
+            android:textColor="@color/notif_work_pill_text"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/notif_exp_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Repeating timer"
+            android:textColor="@color/notif_text_secondary"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/notif_exp_cycle_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/notif_pill_paused"
+            android:fontFamily="monospace"
+            android:paddingLeft="8dp"
+            android:paddingTop="2dp"
+            android:paddingRight="8dp"
+            android:paddingBottom="2dp"
+            android:text="1 / 1"
+            android:textColor="@color/notif_text_primary"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Hero Countdown Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="bottom"
+        android:orientation="horizontal">
+
+        <Chronometer
+            android:id="@+id/notif_exp_chronometer"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="monospace"
+            android:textColor="@color/notif_text_primary"
+            android:textSize="32sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/notif_exp_time_static"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="monospace"
+            android:text="15:00"
+            android:textColor="@color/notif_text_primary"
+            android:textSize="32sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/notif_exp_end_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingBottom="5dp"
+            android:text="Ends 14:45"
+            android:textColor="@color/notif_text_secondary"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- Sleek rounded progress bar (Work / Rest tinted) -->
+    <ProgressBar
+        android:id="@+id/notif_exp_progress_work"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="5dp"
+        android:layout_marginTop="8dp"
+        android:max="1000"
+        android:progress="1000"
+        android:progressDrawable="@drawable/notif_progress_work" />
+
+    <ProgressBar
+        android:id="@+id/notif_exp_progress_rest"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="5dp"
+        android:layout_marginTop="8dp"
+        android:max="1000"
+        android:progress="1000"
+        android:progressDrawable="@drawable/notif_progress_rest"
+        android:visibility="gone" />
+
+    <!-- Action Controls Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <!-- Primary Pause / Resume pill -->
+        <LinearLayout
+            android:id="@+id/notif_exp_btn_toggle"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_weight="1.25"
+            android:background="@drawable/notif_btn_work"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingLeft="10dp"
+            android:paddingRight="12dp">
+
+            <ImageView
+                android:id="@+id/notif_exp_btn_toggle_icon"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_notif_pause"
+                android:tint="@color/notif_work_on_accent" />
+
+            <TextView
+                android:id="@+id/notif_exp_btn_toggle_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:text="Pause"
+                android:textColor="@color/notif_work_on_accent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- +1m Quick Adjust pill -->
+        <TextView
+            android:id="@+id/notif_exp_btn_add_min"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="0.72"
+            android:background="@drawable/notif_btn_neutral"
+            android:fontFamily="monospace"
+            android:gravity="center"
+            android:text="+1m"
+            android:textColor="@color/notif_btn_neutral_text"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <!-- Skip Phase pill (shown in Repeating mode) -->
+        <LinearLayout
+            android:id="@+id/notif_exp_btn_skip"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="0.95"
+            android:background="@drawable/notif_btn_neutral"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp">
+
+            <ImageView
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_notif_skip"
+                android:tint="@color/notif_btn_neutral_text" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:text="Skip"
+                android:textColor="@color/notif_btn_neutral_text"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Stop pill -->
+        <ImageView
+            android:id="@+id/notif_exp_btn_stop"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/notif_btn_stop"
+            android:contentDescription="Stop timer"
+            android:padding="10dp"
+            android:src="@drawable/ic_notif_stop"
+            android:tint="@color/notif_btn_stop_text" />
+    </LinearLayout>
+</LinearLayout>

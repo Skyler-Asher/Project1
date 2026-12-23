@@ -1,0 +1,8 @@
+{
+  "name": "Remix Cadence",
+  "description": "Minimalist offline-first interval and standard countdown timer with a customizable three-level alarm system, background reliability, and home screen widget.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

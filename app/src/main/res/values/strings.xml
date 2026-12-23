@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Cadence</string>
+    <string name="widget_description">Minimalist countdown and repeating cycle timer controls.</string>
+    <string name="widget_ready_placeholder">READY • 1 / 1</string>
+    <string name="widget_time_placeholder">15:00</string>
+    <string name="action_start">Start</string>
+    <string name="action_stop">Stop</string>
+    <string name="nav_timer">Timer</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_settings">Settings</string>
+</resources>
