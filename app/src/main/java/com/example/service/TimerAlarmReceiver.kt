@@ -4,8 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.example.CadenceApp
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import com.example.engine.ExactAlarmScheduler
 import kotlinx.coroutines.launch
 
 class TimerAlarmReceiver : BroadcastReceiver() {
@@ -16,32 +15,28 @@ class TimerAlarmReceiver : BroadcastReceiver() {
         val action = intent.action ?: return
 
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.Default).launch {
+        app.applicationScope.launch {
             try {
                 when (action) {
-                    ACTION_PHASE_TIMEOUT -> controller.handlePhaseTimeout()
-                    ACTION_SNOOZE_TIMEOUT -> controller.handleSnoozeTimeout()
-                    ACTION_PAUSE -> controller.pause()
-                    ACTION_RESUME -> controller.resume()
-                    ACTION_SKIP -> controller.skipCurrentPhase()
-                    ACTION_ADD_ONE_MIN -> controller.adjustTime(60_000L)
-                    ACTION_TOGGLE_START_PAUSE -> {
-                        val s = controller.state.value
-                        if (s.isRunning) {
-                            controller.pause()
-                        } else if (s.phase == com.example.domain.TimerPhase.PAUSED) {
-                            controller.resume()
-                        } else {
-                            val last = app.repository.getLastConfigOnce()
-                            controller.startTimer(last)
-                        }
+                    ACTION_PHASE_TIMEOUT -> {
+                        val expectedSeq = intent
+                            .takeIf { it.hasExtra(ExactAlarmScheduler.EXTRA_PHASE_SEQUENCE) }
+                            ?.getLongExtra(ExactAlarmScheduler.EXTRA_PHASE_SEQUENCE, -1L)
+                            ?.takeIf { it >= 0L }
+                        controller.handlePhaseTimeout(expectedSequence = expectedSeq)
                     }
-                    ACTION_STOP -> controller.stopAndReset(recordPartialHistory = true)
-                    ACTION_DISMISS_ALARM -> controller.dismissAlarmOnly()
-                    ACTION_SNOOZE_ALARM -> controller.snoozeSessionAlarm()
+                    ACTION_SNOOZE_TIMEOUT -> controller.handleSnoozeTimeout()
+                    ACTION_PAUSE -> controller.pauseNow()
+                    ACTION_RESUME -> controller.resumeNow()
+                    ACTION_SKIP -> controller.skipCurrentPhaseNow()
+                    ACTION_ADD_ONE_MIN -> controller.adjustTimeNow(60_000L)
+                    ACTION_TOGGLE_START_PAUSE -> controller.toggleOrStartLast()
+                    ACTION_STOP -> controller.stopAndResetNow(recordPartialHistory = true)
+                    ACTION_DISMISS_ALARM -> controller.dismissAlarmOnlyNow()
+                    ACTION_SNOOZE_ALARM -> controller.snoozeSessionAlarmNow()
                 }
             } finally {
-                pendingResult.finish()
+                runCatching { pendingResult?.finish() }
             }
         }
     }

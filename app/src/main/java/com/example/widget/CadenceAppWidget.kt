@@ -18,6 +18,8 @@ import com.example.domain.TimerMode
 import com.example.domain.TimerPhase
 import com.example.service.TimerAlarmReceiver
 
+import kotlinx.coroutines.launch
+
 class CadenceAppWidget : AppWidgetProvider() {
 
     override fun onUpdate(
@@ -26,9 +28,23 @@ class CadenceAppWidget : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         val app = context.applicationContext as? CadenceApp
-        val state = app?.timerController?.state?.value ?: ActiveTimerState()
-        for (widgetId in appWidgetIds) {
-            updateWidget(context, appWidgetManager, widgetId, state)
+        if (app == null) {
+            for (widgetId in appWidgetIds) {
+                updateWidget(context, appWidgetManager, widgetId, ActiveTimerState())
+            }
+            return
+        }
+        val pendingResult = goAsync()
+        app.applicationScope.launch {
+            try {
+                app.timerController.ensureHydrated()
+                val state = app.timerController.state.value
+                for (widgetId in appWidgetIds) {
+                    updateWidget(context, appWidgetManager, widgetId, state)
+                }
+            } finally {
+                runCatching { pendingResult?.finish() }
+            }
         }
     }
 

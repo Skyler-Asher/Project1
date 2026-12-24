@@ -77,10 +77,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        volumeControlStream = android.media.AudioManager.STREAM_ALARM
         enableEdgeToEdge()
 
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val audioStatus by viewModel.audioStatus.collectAsStateWithLifecycle()
+
+            LaunchedEffect(audioStatus.activeStreamType) {
+                volumeControlStream = audioStatus.activeStreamType
+            }
 
             LaunchedEffect(settings.keepScreenAwake) {
                 if (settings.keepScreenAwake) {
@@ -98,7 +104,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.refreshReliabilityStatus()
+        viewModel.onForegroundResume()
     }
 }
 
@@ -115,6 +121,7 @@ private fun CadenceRootScreen(viewModel: CadenceViewModel) {
     val history by viewModel.history.collectAsStateWithLifecycle()
     val lastConfig by viewModel.lastConfig.collectAsStateWithLifecycle()
     val reliability by viewModel.reliabilityStatus.collectAsStateWithLifecycle()
+    val audioStatus by viewModel.audioStatus.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(CadenceDestination.TIMER) }
     var askedNotifOnce by remember { mutableStateOf(false) }
@@ -268,6 +275,7 @@ private fun CadenceRootScreen(viewModel: CadenceViewModel) {
                             settings = settings,
                             previewingLevel = previewingLevel,
                             reliabilityStatus = reliability,
+                            audioStatus = audioStatus,
                             onThemeModeChange = viewModel::setThemeMode,
                             onKeepScreenAwakeChange = viewModel::setKeepScreenAwake,
                             onRespectDndChange = viewModel::setRespectDoNotDisturb,
@@ -275,6 +283,8 @@ private fun CadenceRootScreen(viewModel: CadenceViewModel) {
                             onAttachCustomAudio = viewModel::attachCustomAudio,
                             onClearCustomAudio = viewModel::clearCustomAudio,
                             onPreviewAlarm = viewModel::previewAlarm,
+                            onTestAudio = viewModel::testAudioOutput,
+                            onRaiseAudioVolume = viewModel::raiseAudioVolume,
                             onRefreshReliability = viewModel::refreshReliabilityStatus
                         )
                     }

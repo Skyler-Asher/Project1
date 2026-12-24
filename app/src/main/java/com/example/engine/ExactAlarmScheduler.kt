@@ -22,17 +22,22 @@ class ExactAlarmScheduler(context: Context) {
         }
     }
 
-    fun schedulePhaseTimeout(triggerAtElapsedRealtimeMs: Long) {
+    fun schedulePhaseTimeout(triggerAtElapsedRealtimeMs: Long, phaseSequence: Long = 0L) {
         val am = alarmManager ?: return
-        val pi = phaseTimeoutPendingIntent()
+        val pi = phaseTimeoutPendingIntent(phaseSequence)
         val safeTrigger = triggerAtElapsedRealtimeMs.coerceAtLeast(SystemClock.elapsedRealtime() + 200L)
         scheduleInternal(am, safeTrigger, pi)
     }
 
     fun scheduleSnoozeTimeout(delayMs: Long) {
+        val safeTrigger = SystemClock.elapsedRealtime() + delayMs.coerceAtLeast(1000L)
+        scheduleSnoozeAt(safeTrigger)
+    }
+
+    fun scheduleSnoozeAt(triggerAtElapsedRealtimeMs: Long) {
         val am = alarmManager ?: return
         val pi = snoozeTimeoutPendingIntent()
-        val safeTrigger = SystemClock.elapsedRealtime() + delayMs.coerceAtLeast(1000L)
+        val safeTrigger = triggerAtElapsedRealtimeMs.coerceAtLeast(SystemClock.elapsedRealtime() + 200L)
         scheduleInternal(am, safeTrigger, pi)
     }
 
@@ -45,12 +50,16 @@ class ExactAlarmScheduler(context: Context) {
             }
         } catch (e: SecurityException) {
             Log.w(TAG, "Exact alarm permission denied, falling back to inexact alarm", e)
-            am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAtElapsedMs, pi)
+            runCatching {
+                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAtElapsedMs, pi)
+            }.onFailure {
+                Log.e(TAG, "Failed to schedule fallback alarm", it)
+            }
         }
     }
 
     fun cancelPhaseTimeout() {
-        alarmManager?.cancel(phaseTimeoutPendingIntent())
+        alarmManager?.cancel(phaseTimeoutPendingIntent(0L))
     }
 
     fun cancelSnoozeTimeout() {
@@ -62,9 +71,10 @@ class ExactAlarmScheduler(context: Context) {
         cancelSnoozeTimeout()
     }
 
-    private fun phaseTimeoutPendingIntent(): PendingIntent {
+    private fun phaseTimeoutPendingIntent(phaseSequence: Long): PendingIntent {
         val intent = Intent(appContext, TimerAlarmReceiver::class.java).apply {
             action = TimerAlarmReceiver.ACTION_PHASE_TIMEOUT
+            putExtra(EXTRA_PHASE_SEQUENCE, phaseSequence)
         }
         return PendingIntent.getBroadcast(
             appContext,
@@ -88,6 +98,7 @@ class ExactAlarmScheduler(context: Context) {
 
     companion object {
         private const val TAG = "ExactAlarmScheduler"
+        const val EXTRA_PHASE_SEQUENCE = "com.example.extra.PHASE_SEQUENCE"
         private const val REQ_PHASE_TIMEOUT = 2001
         private const val REQ_SNOOZE_TIMEOUT = 2002
     }

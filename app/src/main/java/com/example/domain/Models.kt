@@ -8,12 +8,31 @@ enum class TimerMode {
     STANDARD
 }
 
+/**
+ * Lifecycle state for both standard countdown and repeating interval timers.
+ * - [IDLE]: Ready to configure or start.
+ * - [WORK]: Running an active countdown or work cycle.
+ * - [REST]: Waiting period between cycles in repeating timer mode.
+ * - [PAUSED]: Running phase temporarily halted with preserved remaining duration.
+ * - [COMPLETED]: All target cycles (or standard countdown) finished.
+ */
 enum class TimerPhase {
     IDLE,
     WORK,
     REST,
     PAUSED,
-    COMPLETED
+    COMPLETED;
+
+    val isWaitingState: Boolean
+        get() = this == REST
+
+    fun canTransitionTo(target: TimerPhase): Boolean = when (this) {
+        IDLE -> target == IDLE || target == WORK
+        WORK -> target == WORK || target == REST || target == PAUSED || target == COMPLETED || target == IDLE
+        REST -> target == WORK || target == PAUSED || target == COMPLETED || target == IDLE
+        PAUSED -> target == WORK || target == REST || target == COMPLETED || target == IDLE
+        COMPLETED -> target == COMPLETED || target == WORK || target == IDLE
+    }
 }
 
 enum class AlarmLevel {
@@ -216,6 +235,16 @@ data class ActiveTimerState(
     val currentCycle: Int = 1,
     val completedCycles: Int = 0,
     val phaseTotalDurationMs: Long = 15L * 60L * 1000L,
+    /**
+     * Remaining milliseconds captured when the current continuous running segment started.
+     * Kept separate from [phaseTotalDurationMs] so pausing, resuming, and adjusting time
+     * never reset the progress ring or double-count elapsed time.
+     */
+    val phaseSegmentDurationMs: Long = 15L * 60L * 1000L,
+    /**
+     * Monotonic transition counter used to reject stale AlarmManager broadcasts from earlier phases.
+     */
+    val phaseSequence: Long = 0L,
     val phaseEndElapsedRealtimeMs: Long = 0L,
     val phaseEndEpochMs: Long = 0L,
     val remainingMsWhenPaused: Long = 15L * 60L * 1000L,
@@ -223,16 +252,33 @@ data class ActiveTimerState(
     val accumulatedRestMs: Long = 0L,
     val sessionStartedEpochMs: Long = 0L,
     val sessionFinishedEpochMs: Long = 0L,
-    val isSnoozeActive: Boolean = false
+    val isSnoozeActive: Boolean = false,
+    val snoozeEndElapsedRealtimeMs: Long = 0L,
+    val snoozeEndEpochMs: Long = 0L
 ) {
+    val isIdle: Boolean
+        get() = phase == TimerPhase.IDLE
+
     val isRunning: Boolean
         get() = phase == TimerPhase.WORK || phase == TimerPhase.REST
+
+    val isWaiting: Boolean
+        get() = phase == TimerPhase.REST
+
+    val isPaused: Boolean
+        get() = phase == TimerPhase.PAUSED
+
+    val isCompleted: Boolean
+        get() = phase == TimerPhase.COMPLETED
 
     val isActiveOrPaused: Boolean
         get() = phase == TimerPhase.WORK || phase == TimerPhase.REST || phase == TimerPhase.PAUSED
 
     val isRestPhase: Boolean
         get() = phase == TimerPhase.REST || (phase == TimerPhase.PAUSED && pausedFromPhase == TimerPhase.REST)
+
+    val effectiveSegmentDurationMs: Long
+        get() = if (phaseSegmentDurationMs > 0L) phaseSegmentDurationMs else phaseTotalDurationMs.coerceAtLeast(0L)
 
     val cycleBadgeText: String
         get() = if (targetRepetitions == null) {
@@ -255,6 +301,14 @@ data class ActiveTimerState(
         TimerPhase.PAUSED -> remainingMsWhenPaused.coerceAtLeast(0L)
         TimerPhase.COMPLETED -> 0L
         TimerPhase.IDLE -> workDurationMs
+    }
+
+    fun elapsedInCurrentSegmentMs(nowElapsedRealtimeMs: Long): Long = when (phase) {
+        TimerPhase.WORK, TimerPhase.REST -> {
+            val remaining = remainingMs(nowElapsedRealtimeMs)
+            (effectiveSegmentDurationMs - remaining).coerceAtLeast(0L)
+        }
+        else -> 0L
     }
 
     fun remainingMsByEpoch(nowEpochMs: Long): Long = when (phase) {

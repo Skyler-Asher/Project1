@@ -21,15 +21,20 @@ import com.example.domain.ThemeMode
 import com.example.domain.TimerConfig
 import com.example.domain.TimerMode
 import com.example.domain.TimerPhase
+import com.example.engine.AudioPlaybackStatus
 import com.example.service.TimerNotificationHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class ReliabilityStatus(
     val notificationsEnabled: Boolean = true,
@@ -49,6 +54,7 @@ class CadenceViewModel(application: Application) : AndroidViewModel(application)
     val timerState: StateFlow<ActiveTimerState> = timerController.state
     val activeAlarmBanner: StateFlow<ActiveAlarmBanner?> = alarmAudio.activeBanner
     val previewingLevel: StateFlow<AlarmLevel?> = alarmAudio.previewingLevel
+    val audioStatus: StateFlow<AudioPlaybackStatus> = alarmAudio.audioStatus
 
     val settings: StateFlow<AppSettings> = repository.settings.stateIn(
         scope = viewModelScope,
@@ -78,7 +84,7 @@ class CadenceViewModel(application: Application) : AndroidViewModel(application)
     private val _setupDraft = MutableStateFlow(TimerConfig())
     val setupDraft: StateFlow<TimerConfig> = _setupDraft.asStateFlow()
 
-    // Live remaining milliseconds computed purely from monotonic system timestamp while running
+    // Live remaining milliseconds derived from absolute monotonic timestamps while running
     private val _displayRemainingMs = MutableStateFlow(15L * 60L * 1000L)
     val displayRemainingMs: StateFlow<Long> = _displayRemainingMs.asStateFlow()
 
@@ -98,26 +104,43 @@ class CadenceViewModel(application: Application) : AndroidViewModel(application)
             refreshReliabilityStatus()
         }
 
-        // Reactive UI tick purely derived from absolute phaseEndElapsedRealtimeMs
+        // Reactive UI display projection: runs zero loops while IDLE, PAUSED, or COMPLETED.
+        // While running, computes remaining strictly from phaseEndElapsedRealtimeMs.
         viewModelScope.launch {
-            while (isActive) {
-                val cur = timerState.value
-                val nowElapsed = SystemClock.elapsedRealtime()
-                val remaining = when (cur.phase) {
-                    TimerPhase.WORK, TimerPhase.REST -> (cur.phaseEndElapsedRealtimeMs - nowElapsed).coerceAtLeast(0L)
-                    TimerPhase.PAUSED -> cur.remainingMsWhenPaused.coerceAtLeast(0L)
-                    TimerPhase.COMPLETED -> 0L
-                    TimerPhase.IDLE -> _setupDraft.value.safeWorkDurationMs
+            combine(timerState, _setupDraft) { cur, draft -> cur to draft }
+                .collectLatest { (cur, draft) ->
+                    when (cur.phase) {
+                        TimerPhase.WORK, TimerPhase.REST -> {
+                            while (isActive) {
+                                val remaining = cur.remainingMs(SystemClock.elapsedRealtime())
+                                _displayRemainingMs.value = remaining
+                                if (remaining == 0L) {
+                                    timerController.onPhaseBoundaryReached(expectedSequence = cur.phaseSequence)
+                                    break
+                                }
+                                // Align tick cleanly with displayed countdown cadence without drift
+                                val msUntilNextTick = ((remaining % 100L).takeIf { it > 0L } ?: 100L)
+                                    .coerceAtMost(120L)
+                                delay(msUntilNextTick)
+                            }
+                        }
+                        TimerPhase.PAUSED -> {
+                            _displayRemainingMs.value = cur.remainingMsWhenPaused.coerceAtLeast(0L)
+                        }
+                        TimerPhase.COMPLETED -> {
+                            _displayRemainingMs.value = 0L
+                        }
+                        TimerPhase.IDLE -> {
+                            _displayRemainingMs.value = draft.safeWorkDurationMs
+                        }
+                    }
                 }
-                _displayRemainingMs.value = remaining
-
-                // Safety net in case UI is open right at phase boundary before AlarmManager broadcast arrives
-                if (cur.isRunning && remaining == 0L) {
-                    timerController.handlePhaseTimeout()
-                }
-                delay(if (cur.isRunning) 120L else 300L)
-            }
         }
+    }
+
+    fun onForegroundResume() {
+        timerController.syncNow()
+        refreshReliabilityStatus()
     }
 
     fun refreshReliabilityStatus() {
@@ -135,6 +158,7 @@ class CadenceViewModel(application: Application) : AndroidViewModel(application)
             batteryUnrestricted = batteryOk,
             dndActive = dnd
         )
+        alarmAudio.refreshAudioStatus(respectDnd = settings.value.alarms.respectDoNotDisturb)
     }
 
     // --- Draft Configuration ---
@@ -198,6 +222,10 @@ class CadenceViewModel(application: Application) : AndroidViewModel(application)
     fun snoozeAlarm() = timerController.snoozeSessionAlarm()
     fun previewAlarm(config: AlarmConfig) = alarmAudio.previewSound(config)
     fun stopPreview() = alarmAudio.stopPreview()
+    fun testAudioOutput() = alarmAudio.playTestTone()
+    fun raiseAudioVolume() = alarmAudio.raiseMutedStreamsToAudible(
+        respectDnd = settings.value.alarms.respectDoNotDisturb
+    )
 
     // --- Presets & History ---
     fun savePreset(name: String, config: TimerConfig, existingId: Long = 0L) {
@@ -243,6 +271,7 @@ class CadenceViewModel(application: Application) : AndroidViewModel(application)
 
     fun setRespectDoNotDisturb(enabled: Boolean) {
         viewModelScope.launch { repository.setRespectDoNotDisturb(enabled) }
+        alarmAudio.refreshAudioStatus(respectDnd = enabled)
     }
 
     fun updateAlarmConfig(config: AlarmConfig) {
@@ -250,29 +279,103 @@ class CadenceViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun attachCustomAudio(level: AlarmLevel, uri: Uri) {
-        val ctx = getApplication<Application>()
-        runCatching {
-            ctx.contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val result = withContext(Dispatchers.IO) {
+                val resolver = ctx.contentResolver
+                val permError = try {
+                    resolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                    null
+                } catch (e: SecurityException) {
+                    "Permission could not be persisted for selected audio file"
+                } catch (e: Exception) {
+                    "Unable to access selected audio file: ${e.message}"
+                }
+                if (permError != null) {
+                    return@withContext Result.failure<String>(IllegalStateException(permError))
+                }
+
+                val hasPersistedRead = runCatching {
+                    resolver.persistedUriPermissions.any { perm ->
+                        perm.uri == uri && perm.isReadPermission
+                    }
+                }.getOrDefault(false)
+                if (!hasPersistedRead) {
+                    return@withContext Result.failure<String>(
+                        IllegalStateException("Selected provider does not grant persistent read access")
+                    )
+                }
+
+                val readable = runCatching {
+                    resolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                        afd.length != 0L
+                    } ?: resolver.openInputStream(uri)?.use { stream ->
+                        stream.read() >= 0
+                    } ?: false
+                }.getOrDefault(false)
+                if (!readable) {
+                    runCatching {
+                        resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    return@withContext Result.failure<String>(
+                        IllegalStateException("Selected audio file could not be read")
+                    )
+                }
+
+                val displayName = resolveDisplayName(uri) ?: "Custom Audio"
+                Result.success(displayName)
+            }
+
+            result.onFailure { err ->
+                alarmAudio.reportCustomAudioError(err.message ?: "Custom audio could not be attached")
+            }.onSuccess { displayName ->
+                val currentSettings = repository.getSettingsOnce()
+                val current = currentSettings.alarms.forLevel(level)
+                val previousUri = current.customAudioUri
+                val updatedSettings = currentSettings.alarms.update(
+                    current.copy(
+                        soundEnabled = true,
+                        customAudioUri = uri.toString(),
+                        customAudioName = displayName
+                    )
+                )
+                repository.saveAlarmConfig(updatedSettings.forLevel(level))
+                releaseUnusedPersistedUri(previousUri, updatedSettings)
+            }
         }
-        val displayName = resolveDisplayName(uri) ?: "Custom Audio"
-        val current = settings.value.alarms.forLevel(level)
-        updateAlarmConfig(
-            current.copy(
-                soundEnabled = true,
-                customAudioUri = uri.toString(),
-                customAudioName = displayName
-            )
-        )
     }
 
     fun clearCustomAudio(level: AlarmLevel) {
-        val current = settings.value.alarms.forLevel(level)
-        updateAlarmConfig(
-            current.copy(customAudioUri = null, customAudioName = null)
-        )
+        viewModelScope.launch {
+            val currentSettings = repository.getSettingsOnce()
+            val current = currentSettings.alarms.forLevel(level)
+            val previousUri = current.customAudioUri
+            val updated = current.copy(customAudioUri = null, customAudioName = null)
+            val updatedSettings = currentSettings.alarms.update(updated)
+            repository.saveAlarmConfig(updated)
+            releaseUnusedPersistedUri(previousUri, updatedSettings)
+        }
+    }
+
+    private fun releaseUnusedPersistedUri(
+        candidateUriString: String?,
+        updatedSettings: com.example.domain.ThreeLevelAlarmSettings
+    ) {
+        if (candidateUriString.isNullOrBlank()) return
+        val stillUsed = AlarmLevel.entries.any { lvl ->
+            updatedSettings.forLevel(lvl).customAudioUri == candidateUriString
+        }
+        if (stillUsed) return
+        val ctx = getApplication<Application>()
+        runCatching {
+            ctx.contentResolver.releasePersistableUriPermission(
+                Uri.parse(candidateUriString),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
     }
 
     private fun resolveDisplayName(uri: Uri): String? {

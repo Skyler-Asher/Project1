@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.DoNotDisturbOn
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -73,6 +76,7 @@ import com.example.domain.AppSettings
 import com.example.domain.BuiltInSound
 import com.example.domain.ThemeMode
 import com.example.domain.VibrationIntensity
+import com.example.engine.AudioPlaybackStatus
 import com.example.ui.theme.TimerNumericSmall
 import com.example.ui.viewmodel.ReliabilityStatus
 import kotlin.math.roundToInt
@@ -82,6 +86,7 @@ fun SettingsScreen(
     settings: AppSettings,
     previewingLevel: AlarmLevel?,
     reliabilityStatus: ReliabilityStatus,
+    audioStatus: AudioPlaybackStatus,
     onThemeModeChange: (ThemeMode) -> Unit,
     onKeepScreenAwakeChange: (Boolean) -> Unit,
     onRespectDndChange: (Boolean) -> Unit,
@@ -89,6 +94,8 @@ fun SettingsScreen(
     onAttachCustomAudio: (AlarmLevel, Uri) -> Unit,
     onClearCustomAudio: (AlarmLevel) -> Unit,
     onPreviewAlarm: (AlarmConfig) -> Unit,
+    onTestAudio: () -> Unit,
+    onRaiseAudioVolume: () -> Unit,
     onRefreshReliability: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -374,6 +381,14 @@ fun SettingsScreen(
                                 val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                                 runCatching { context.startActivity(intent) }
                             }
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+                        AudioStatusRow(
+                            status = audioStatus,
+                            onTestAudio = onTestAudio,
+                            onRaiseAudioVolume = onRaiseAudioVolume
                         )
                     }
                 }
@@ -709,6 +724,140 @@ private fun ReliabilityRow(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(actionLabel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioStatusRow(
+    status: AudioPlaybackStatus,
+    onTestAudio: () -> Unit,
+    onRaiseAudioVolume: () -> Unit
+) {
+    val hasError = status.lastError != null
+    val isWarning = !hasError && status.hasWarning
+    val volumeLine = "Alarm ${status.alarmVolumePercent}% • Media ${status.mediaVolumePercent}% • ${status.ringerModeLabel}"
+    val stateLabel = when (status.playbackState) {
+        com.example.engine.PlaybackState.PREPARING -> "Preparing"
+        com.example.engine.PlaybackState.PLAYING -> "Playing"
+        com.example.engine.PlaybackState.COMPLETED -> "Completed"
+        com.example.engine.PlaybackState.STOPPED -> "Stopped"
+        com.example.engine.PlaybackState.FAILED -> "Failed"
+        com.example.engine.PlaybackState.IDLE -> "Ready"
+    }
+    val detailLine = when {
+        status.lastError != null -> status.lastError
+        status.dndBlocking -> "Muted by Do Not Disturb (${status.dndFilterLabel})"
+        status.dndBlocksTransitionAlarms -> "DND (${status.dndFilterLabel}): silences cycle & rest alerts"
+        status.isAlarmMuted && status.isMediaMuted -> "Alarm and Media streams are muted"
+        status.isAlarmMuted -> "Alarm stream muted — alarms use Media fallback"
+        status.isMediaMuted -> "Media stream muted — previews may be silent"
+        status.usedFallback && status.actualEngine != com.example.engine.AudioEngineKind.NONE ->
+            "$stateLabel fallback: ${status.actualSoundLabel} via ${status.actualEngine.label} (${status.lastStream})"
+        status.audioFocusStatus == com.example.engine.AudioFocusStatus.DENIED ->
+            "$stateLabel • Audio focus denied (${status.lastStream})"
+        status.isPreparing ->
+            "Preparing ${status.selectedSoundLabel} via ${status.actualEngine.label} (${status.lastStream})"
+        status.isPlaying ->
+            "Playing ${status.actualSoundLabel} via ${status.actualEngine.label} (${status.lastStream})"
+        status.actualEngine != com.example.engine.AudioEngineKind.NONE ->
+            "$stateLabel • ${status.actualEngine.label} (${status.lastStream})"
+        else -> status.lastEventLabel
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("audio_status_section"),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = if (hasError || status.dndBlocking || status.isAlarmMuted) {
+                    Icons.AutoMirrored.Outlined.VolumeOff
+                } else {
+                    Icons.AutoMirrored.Outlined.VolumeUp
+                },
+                contentDescription = null,
+                tint = if (hasError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "Audio output", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = volumeLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = detailLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when {
+                        hasError -> MaterialTheme.colorScheme.error
+                        isWarning -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+            when {
+                hasError -> Icon(
+                    imageVector = Icons.Outlined.ErrorOutline,
+                    contentDescription = "Audio playback error",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(20.dp)
+                )
+                isWarning -> Icon(
+                    imageVector = Icons.Outlined.WarningAmber,
+                    contentDescription = "Audio output needs attention",
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(20.dp)
+                )
+                else -> Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = "Audio output ready",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (status.isAlarmMuted || status.isMediaMuted) {
+                TextButton(
+                    onClick = onRaiseAudioVolume,
+                    modifier = Modifier.testTag("audio_status_raise_volume_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.VolumeUp,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Unmute")
+                }
+            }
+            TextButton(
+                onClick = onTestAudio,
+                modifier = Modifier.testTag("audio_status_test_button")
+            ) {
+                Icon(
+                    imageVector = if (status.isActive) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(if (status.isActive) "Stop" else "Test")
             }
         }
     }

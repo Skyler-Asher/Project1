@@ -66,6 +66,8 @@ data class ActiveTimerStateEntity(
     val currentCycle: Int,
     val completedCycles: Int,
     val phaseTotalDurationMs: Long,
+    val phaseSegmentDurationMs: Long = 0L,
+    val phaseSequence: Long = 0L,
     val phaseEndElapsedRealtimeMs: Long,
     val phaseEndEpochMs: Long,
     val remainingMsWhenPaused: Long,
@@ -73,7 +75,9 @@ data class ActiveTimerStateEntity(
     val accumulatedRestMs: Long,
     val sessionStartedEpochMs: Long,
     val sessionFinishedEpochMs: Long,
-    val isSnoozeActive: Boolean
+    val isSnoozeActive: Boolean,
+    val snoozeEndElapsedRealtimeMs: Long = 0L,
+    val snoozeEndEpochMs: Long = 0L
 ) {
     fun toDomain(): ActiveTimerState = ActiveTimerState(
         mode = runCatching { TimerMode.valueOf(mode) }.getOrDefault(TimerMode.REPEATING),
@@ -86,6 +90,8 @@ data class ActiveTimerStateEntity(
         currentCycle = currentCycle,
         completedCycles = completedCycles,
         phaseTotalDurationMs = phaseTotalDurationMs,
+        phaseSegmentDurationMs = if (phaseSegmentDurationMs > 0L) phaseSegmentDurationMs else phaseTotalDurationMs,
+        phaseSequence = phaseSequence,
         phaseEndElapsedRealtimeMs = phaseEndElapsedRealtimeMs,
         phaseEndEpochMs = phaseEndEpochMs,
         remainingMsWhenPaused = remainingMsWhenPaused,
@@ -93,7 +99,9 @@ data class ActiveTimerStateEntity(
         accumulatedRestMs = accumulatedRestMs,
         sessionStartedEpochMs = sessionStartedEpochMs,
         sessionFinishedEpochMs = sessionFinishedEpochMs,
-        isSnoozeActive = isSnoozeActive
+        isSnoozeActive = isSnoozeActive,
+        snoozeEndElapsedRealtimeMs = snoozeEndElapsedRealtimeMs,
+        snoozeEndEpochMs = snoozeEndEpochMs
     )
 
     companion object {
@@ -109,6 +117,8 @@ data class ActiveTimerStateEntity(
             currentCycle = state.currentCycle,
             completedCycles = state.completedCycles,
             phaseTotalDurationMs = state.phaseTotalDurationMs,
+            phaseSegmentDurationMs = state.phaseSegmentDurationMs,
+            phaseSequence = state.phaseSequence,
             phaseEndElapsedRealtimeMs = state.phaseEndElapsedRealtimeMs,
             phaseEndEpochMs = state.phaseEndEpochMs,
             remainingMsWhenPaused = state.remainingMsWhenPaused,
@@ -116,7 +126,9 @@ data class ActiveTimerStateEntity(
             accumulatedRestMs = state.accumulatedRestMs,
             sessionStartedEpochMs = state.sessionStartedEpochMs,
             sessionFinishedEpochMs = state.sessionFinishedEpochMs,
-            isSnoozeActive = state.isSnoozeActive
+            isSnoozeActive = state.isSnoozeActive,
+            snoozeEndElapsedRealtimeMs = state.snoozeEndElapsedRealtimeMs,
+            snoozeEndEpochMs = state.snoozeEndEpochMs
         )
     }
 }

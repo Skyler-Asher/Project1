@@ -91,6 +91,8 @@ object TimerNotificationHelper {
 
         val isRest = state.isRestPhase
         val isPaused = state.phase == TimerPhase.PAUSED
+        val isCompleted = state.phase == TimerPhase.COMPLETED
+        val isSyncing = !state.isActiveOrPaused && !isCompleted
         val isRepeating = state.mode == TimerMode.REPEATING
         val nowElapsed = SystemClock.elapsedRealtime()
         val remainingMs = state.remainingMs(nowElapsed)
@@ -98,6 +100,8 @@ object TimerNotificationHelper {
         val progress = ((remainingMs.toFloat() / totalMs.toFloat()) * 1000f).toInt().coerceIn(0, 1000)
 
         val phaseShort = when {
+            isCompleted -> "DONE"
+            isSyncing -> "CADENCE"
             isPaused && isRest -> "REST PAUSED"
             isPaused -> "PAUSED"
             isRest -> "REST"
@@ -105,16 +109,25 @@ object TimerNotificationHelper {
             else -> "TIMER"
         }
         val phaseFull = when {
+            isCompleted -> "COMPLETED"
+            isSyncing -> "SYNCING"
             isPaused && isRest -> "REST • PAUSED"
             isPaused -> "PAUSED"
             isRest -> "WAITING / REST"
             isRepeating -> "WORK CYCLE"
             else -> "COUNTDOWN"
         }
-        val sessionTitle = state.label.ifBlank {
-            if (isRepeating) "Repeating timer" else "Standard timer"
+        val sessionTitle = when {
+            isCompleted -> "Session completed • Alarm active"
+            isSyncing -> "Restoring active timer..."
+            else -> state.label.ifBlank { if (isRepeating) "Repeating timer" else "Standard timer" }
         }
-        val metaText = if (isRepeating) "Cycle ${state.cycleBadgeText}" else "Standard timer"
+        val metaText = when {
+            isCompleted -> "Tap dismiss to silence"
+            isSyncing -> "Restoring state"
+            isRepeating -> "Cycle ${state.cycleBadgeText}"
+            else -> "Standard timer"
+        }
 
         val pillBgRes = when {
             isPaused -> R.drawable.notif_pill_paused
@@ -421,6 +434,11 @@ object TimerNotificationHelper {
         runCatching {
             NotificationManagerCompat.from(context).notify(NOTIF_ID_SNOOZE, notification)
         }
+    }
+
+    fun cancelEventNotification(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.cancel(NOTIF_ID_EVENT)
     }
 
     fun cancelCompletionNotification(context: Context) {

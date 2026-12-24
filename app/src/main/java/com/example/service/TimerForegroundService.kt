@@ -24,7 +24,9 @@ import kotlinx.coroutines.launch
 class TimerForegroundService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var hydrateJob: Job? = null
     private var progressRefreshJob: Job? = null
+    private var foregroundStarted = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -32,45 +34,71 @@ class TimerForegroundService : Service() {
         val app = application as CadenceApp
         when (intent?.action) {
             ACTION_STOP -> {
+                hydrateJob?.cancel()
                 stopProgressRefresher()
                 stopForegroundCompat()
                 stopSelf()
                 return START_NOT_STICKY
             }
             else -> {
-                val state = app.timerController.state.value
-                val notification = TimerNotificationHelper.buildActiveNotification(this, state)
-                try {
-                    val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                    } else {
-                        0
-                    }
-                    ServiceCompat.startForeground(
-                        this,
-                        TimerNotificationHelper.NOTIF_ID_ACTIVE,
-                        notification,
-                        fgsType
-                    )
-                    getSystemService(NotificationManager::class.java)
-                        ?.notify(TimerNotificationHelper.NOTIF_ID_ACTIVE, notification)
-                } catch (e: Exception) {
-                    Log.w(TAG, "Unable to enter foreground service state", e)
-                }
+                // Immediately satisfy Android's foreground service start contract before awaiting hydration.
+                // Using the current state (or a neutral syncing placeholder on cold START_STICKY restart)
+                // prevents stopping the service prematurely before Room finishes restoring the active timer.
+                val initialState = app.timerController.state.value
+                val initialNotification = TimerNotificationHelper.buildActiveNotification(this, initialState)
+                enterOrUpdateForeground(initialNotification)
 
-                if (!state.isActiveOrPaused) {
-                    stopProgressRefresher()
-                    stopForegroundCompat()
-                    stopSelf()
-                    return START_NOT_STICKY
-                } else if (state.isRunning) {
-                    ensureProgressRefresher(app)
-                } else {
-                    stopProgressRefresher()
+                hydrateJob?.cancel()
+                hydrateJob = serviceScope.launch {
+                    app.timerController.ensureHydrated()
+                    val restored = app.timerController.state.value
+                    val alarmActive = app.alarmAudio.isPlaybackActiveOrPending()
+                    if (!restored.isActiveOrPaused && !alarmActive) {
+                        stopProgressRefresher()
+                        stopForegroundCompat()
+                        stopSelf()
+                        return@launch
+                    }
+
+                    val updatedNotification = TimerNotificationHelper.buildActiveNotification(
+                        this@TimerForegroundService,
+                        restored
+                    )
+                    enterOrUpdateForeground(updatedNotification)
+
+                    if (restored.isRunning) {
+                        ensureProgressRefresher(app)
+                    } else {
+                        stopProgressRefresher()
+                    }
                 }
             }
         }
         return START_STICKY
+    }
+
+    private fun enterOrUpdateForeground(notification: android.app.Notification) {
+        try {
+            if (!foregroundStarted) {
+                val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                } else {
+                    0
+                }
+                ServiceCompat.startForeground(
+                    this,
+                    TimerNotificationHelper.NOTIF_ID_ACTIVE,
+                    notification,
+                    fgsType
+                )
+                foregroundStarted = true
+            } else {
+                getSystemService(NotificationManager::class.java)
+                    ?.notify(TimerNotificationHelper.NOTIF_ID_ACTIVE, notification)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to enter or update foreground service notification", e)
+        }
     }
 
     private fun ensureProgressRefresher(app: CadenceApp) {
@@ -79,13 +107,13 @@ class TimerForegroundService : Service() {
             val pm = getSystemService(PowerManager::class.java)
             val nm = getSystemService(NotificationManager::class.java)
             while (isActive) {
-                delay(15_000L)
+                delay(PROGRESS_REFRESH_INTERVAL_MS)
                 val cur = app.timerController.state.value
                 if (!cur.isRunning) break
                 // Only refresh the subtle notification progress bar while the screen is awake
-                if (pm?.isInteractive == true) {
+                if (pm?.isInteractive == true && TimerNotificationHelper.canPostNotifications(this@TimerForegroundService)) {
                     val updated = TimerNotificationHelper.buildActiveNotification(this@TimerForegroundService, cur)
-                    nm?.notify(TimerNotificationHelper.NOTIF_ID_ACTIVE, updated)
+                    runCatching { nm?.notify(TimerNotificationHelper.NOTIF_ID_ACTIVE, updated) }
                 }
             }
         }
@@ -97,10 +125,12 @@ class TimerForegroundService : Service() {
     }
 
     private fun stopForegroundCompat() {
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        foregroundStarted = false
+        runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
     }
 
     override fun onDestroy() {
+        hydrateJob?.cancel()
         stopProgressRefresher()
         serviceScope.cancel()
         super.onDestroy()
@@ -108,6 +138,7 @@ class TimerForegroundService : Service() {
 
     companion object {
         private const val TAG = "TimerForegroundService"
+        private const val PROGRESS_REFRESH_INTERVAL_MS = 15_000L
         private const val ACTION_START_OR_UPDATE = "com.example.action.FGS_UPDATE"
         private const val ACTION_STOP = "com.example.action.FGS_STOP"
 
